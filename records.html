@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AIP-C01 学習記録</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/common.js"></script>
+  <script src="js/sync.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a href="index.html" class="brand">AIP-C01 キャッチアップ</a>
+    <nav class="nav">
+      <a href="index.html">ホーム</a>
+      <a href="quiz.html">問題集</a>
+      <a href="guide.html">アーキテクチャガイド</a>
+      <a href="records.html" class="active">学習記録</a>
+    </nav>
+    <span class="spacer"></span>
+    <button id="themeBtn" class="icon-btn" type="button">明るさを切り替える</button>
+  </header>
+
+  <main class="wrap">
+    <h1>学習記録</h1>
+    <p id="flash" class="hint" hidden></p>
+
+    <div class="card">
+      <h2>保存先</h2>
+      <p id="storeInfo"></p>
+      <div class="actions">
+        <button id="loginBtn" class="btn primary" type="button" hidden>ログインしてクラウドに保存する</button>
+        <button id="importBtn" class="btn" type="button" hidden>このブラウザの記録をクラウドに取り込む</button>
+      </div>
+      <p class="small muted">クラウドに保存するのは、問題ごとの解答回数・正解回数・前回の正誤と、演習 1 回ごとの結果だけです。選んだ選択肢やメールアドレスは保存しません。</p>
+    </div>
+
+    <div class="card">
+      <h2>全体の進み具合</h2>
+      <div id="overall"></div>
+      <div id="setTable" class="table-scroll"></div>
+    </div>
+
+    <div class="card">
+      <h2>分野別の正答率</h2>
+      <p class="small muted">解答済みの問題のうち、前回正解した割合です。</p>
+      <div id="domainTable" class="table-scroll"></div>
+    </div>
+
+    <div class="card">
+      <h2>日別の学習量（直近 14 日）</h2>
+      <div id="dailyTable" class="table-scroll"></div>
+    </div>
+
+    <div class="card">
+      <h2>演習の履歴</h2>
+      <div id="sessionTable" class="table-scroll"></div>
+    </div>
+
+    <div class="card">
+      <h2>苦手な問題</h2>
+      <p class="small muted">前回不正解で、正答率の低い順に 20 問。問題集の「前回間違えた問題だけ解く」で解き直せます。</p>
+      <div id="weakTable" class="table-scroll"></div>
+    </div>
+  </main>
+
+  <script src="data/meta.js"></script>
+  <script src="data/set1-a.js"></script>
+  <script src="data/set1-b.js"></script>
+  <script src="data/set1-c.js"></script>
+  <script src="data/set1-d.js"></script>
+  <script src="data/set2-a.js"></script>
+  <script src="data/set2-b.js"></script>
+  <script src="data/set2-c.js"></script>
+  <script src="data/set2-d.js"></script>
+  <script src="data/set3-a.js"></script>
+  <script src="data/set3-b.js"></script>
+  <script src="data/set3-c.js"></script>
+  <script src="data/set3-d.js"></script>
+  <script src="data/set4-a.js"></script>
+  <script src="data/set4-b.js"></script>
+  <script src="data/set4-c.js"></script>
+  <script src="data/set4-d.js"></script>
+  <script src="data/set5-a.js"></script>
+  <script src="data/set5-b.js"></script>
+  <script src="data/set5-c.js"></script>
+  <script src="data/set5-d.js"></script>
+  <script src="data/set6-a.js"></script>
+  <script src="data/set6-b.js"></script>
+  <script src="data/set6-c.js"></script>
+  <script src="data/set6-d.js"></script>
+  <script src="js/records.js"></script>
+</body>
+</html>

@@ -9,6 +9,7 @@ AWS Certified Generative AI Developer – Professional（**AIP-C01**）の出題
 | --- | --- |
 | `index.html` | ホーム。試験ガイドの分野・配点・タスク |
 | `quiz.html` | 問題集（75 問 × 6 回 = 450 問）。実際のユースケースを想定し、複数のサービスを組み合わせて設計するシナリオ問題。解答後に、解説（正解の理由と、不正解の選択肢がなぜ誤りか）、判断基準とした Well-Architected のベストプラクティス、根拠となる AWS 公式ドキュメントへのリンクを表示 |
+| `records.html` | 学習記録。全体と回ごとの進み具合、分野別の正答率、日別の学習量、演習の履歴、苦手な問題 |
 | `guide.html` | アーキテクチャ説明ガイド。出題範囲のサービスを生成 AI アプリの 7 つの層で整理し、頻出パターン、判断表、サービスごとの役割・使いどころ・試験の着眼点、Well-Architected Generative AI Lens のベストプラクティスの一覧を掲載 |
 
 ### 問題集の作り方の方針
@@ -24,6 +25,8 @@ AWS Certified Generative AI Developer – Professional（**AIP-C01**）の出題
 ## 使い方
 
 ビルドは不要です。`index.html` をブラウザで開くだけで動きます。学習記録とテーマ設定はブラウザ（localStorage）に保存されます。
+
+AWS にデプロイすると、ログインして学習記録をクラウドに保存できます（どの端末からでも同じ記録を見られます）。→「[AWS で学習記録を保存する](#aws-で学習記録を保存する)」
 
 問題集では、回（第1回〜第6回）と出題する分野を選んで解きます。結果は分野別と Well-Architected の柱別に表示します。
 
@@ -73,6 +76,85 @@ node tools/check-questions.js
 
 作成の途中で分野の配分などの検査を省くときは `--partial` を、1 回分だけを検査するときは `--set <回>` を付けます。`node tools/lint-architecture.js <回>` で、業務の判断のように見える選択肢（手作業、周知など）を一覧にできます（目安）。補助として、`node tools/show-choices.js 1-01 1-02` で選択肢の文字数を確認できます。
 
+## AWS で学習記録を保存する
+
+サーバーレスの構成で、ログインした利用者ごとに学習記録を保存します。API がない環境（GitHub Pages やファイルを直接開いた場合）では、これまでどおりブラウザに保存します。
+
+### 構成
+
+```
+ブラウザ ── CloudFront ─┬─ /*      → S3（サイトのファイル。OAC 経由のみ）
+                        └─ /api/*  → API Gateway（HTTP API）→ Lambda ─┬─ DynamoDB（学習記録 / セッション）
+                                                                     └─ Cognito（ログイン画面・トークン発行）
+```
+
+| サービス | 役割 |
+| --- | --- |
+| Amazon CloudFront | サイトと API を同じドメインで配信。セキュリティヘッダー（CSP、HSTS など）を付ける |
+| Amazon S3 | サイトのファイル。公開アクセスはすべてブロックし、CloudFront（OAC）からだけ読める |
+| Amazon Cognito | ユーザープールとログイン画面（認可コードフロー + PKCE）。MFA（TOTP）を任意で使える |
+| Amazon API Gateway（HTTP API） | `/api/*` の入口。スロットリング（毎秒 10 件、バースト 20）とアクセスログ |
+| AWS Lambda（Node.js 24、arm64） | `AuthFunction`：ログイン・ログアウト／`RecordsFunction`：学習記録の API。関数ごとに最小権限の IAM ロール |
+| Amazon DynamoDB | `RecordsTable`：問題ごとの記録と演習の結果（PITR、削除保護）／`SessionsTable`：ログインのセッション（TTL で自動削除） |
+| AWS Systems Manager パラメータストア | サイトの URL、Cognito の値（Lambda が起動時に読む） |
+
+### API
+
+| メソッドとパス | 内容 |
+| --- | --- |
+| `GET /api/auth/login` → `GET /api/auth/callback` | Cognito でログインし、セッションの Cookie を発行する |
+| `POST /api/auth/logout` | セッションを消し、Cognito からもログアウトする |
+| `GET /api/me` | ログインしているか |
+| `GET /api/history` | 問題ごとの解答回数・正解回数・前回の正誤 |
+| `POST /api/answers` | 解答を記録する（1 回に 50 件まで。同じ解答の再送は数えない） |
+| `POST /api/import` | ブラウザの記録をクラウドに取り込む |
+| `GET /api/sessions` / `POST /api/sessions` | 演習 1 回ごとの結果（400 日で自動削除） |
+| `DELETE /api/records` | 自分の記録をすべて消す |
+
+### セキュリティの対策
+
+- **トークンをブラウザに渡さない（BFF 方式）。** 認可コードとトークンの交換は Lambda が行い、ブラウザには `HttpOnly`・`Secure`・`SameSite=Lax`・`__Host-` 付きの Cookie でセッション ID だけを渡します。XSS があってもトークンは盗めません。
+- **セッション ID はハッシュで保存。** DynamoDB にはセッション ID の SHA-256 だけを置きます。ログインのたびに新しい ID を発行し（セッション固定攻撃の対策）、期限は既定 12 時間です。
+- **ログインの検証。** `state`（CSRF 対策）、PKCE（S256）、`nonce` を使い、ID トークンの発行者・宛先・用途・期限を確かめます。
+- **CSRF 対策。** 記録を変える要求は、`Origin` がサイトと同じで `Content-Type: application/json` のものだけを受け付けます。CORS は許可していません。
+- **入力の検証。** 問題 ID・件数・時刻・文字列の長さと文字種を厳密に確かめ、知らないキーは拒否します。本文は 16 KB まで。
+- **本人の記録だけ。** 記録のキーは Cognito の `sub` から作り、画面には `sub` を返しません。メールアドレスや選んだ選択肢は保存しません。
+- **最小権限と暗号化。** Lambda ごとに必要な DynamoDB の操作と表だけを許可。S3・DynamoDB は保存時に暗号化し、S3 は TLS 以外を拒否します。
+- **ログイン画面。** 既定では管理者だけが利用者を作れます（`AllowSelfSignUp=false`）。パスワードは 12 文字以上で英大小文字・数字・記号が必須、MFA（認証アプリ）を任意で設定できます。
+- **依存を増やさない。** Lambda は Node.js ランタイムに同梱の AWS SDK だけを使い、npm パッケージは使いません。画面も外部の CDN やインラインスクリプトを使いません。
+
+### デプロイ
+
+前提：AWS CLI v2、AWS SAM CLI、デプロイ用の一時的な認証情報（IAM Identity Center の `aws sso login` など。アクセスキーをファイルに書かない）。
+
+```bash
+aws/scripts/deploy.sh aip-study <Cognito ドメインの接頭辞（例: aip-study-7f3k）> ap-northeast-1
+```
+
+1. SAM でスタックを作成・更新し、サイトのファイル（`index.html` などと `css/`・`js/`・`data/`）だけを S3 に送って CloudFront のキャッシュを消します。
+2. 最後に表示されるコマンドで利用者を作ります（仮のパスワードがメールで届きます）。
+3. 表示された `https://xxxx.cloudfront.net/` を開き、「ログイン」を押します。
+
+パラメータ：`AllowSelfSignUp`（自分で登録できるようにするか。既定 `false`）、`SessionHours`（ログインの有効時間。既定 12）、`LogRetentionDays`（ログの保存日数。既定 30）。
+
+スタックを消しても、学習記録の表（`RecordsTable`）とユーザープールは削除保護のため残ります。不要なら削除保護を外してから手動で消してください。
+
+### 費用の目安
+
+個人の学習で使う量なら、ほとんどが無料利用枠か月数十円程度に収まります（CloudFront、API Gateway、Lambda、DynamoDB のオンデマンド、Cognito の Essentials は利用量に応じた課金）。DynamoDB のポイントインタイムリカバリは保存量に応じて課金されます。
+
+### ローカルでの確認とテスト
+
+```bash
+node --test aws/test/
+```
+
+```bash
+node aws/local/dev-server.mjs
+```
+
+`http://localhost:8788/` で、メモリ上の API を使って画面の動きを確かめられます（「ログイン」は Cognito を使わず、すぐに確認用の利用者でログインします。本番では使いません）。
+
 ## ファイル構成
 
 ```
@@ -83,7 +165,15 @@ quiz.html                 問題集
 guide.html                アーキテクチャ説明ガイド
 css/style.css             スタイル（ライト/ダーク、スマホ対応）
 js/common.js              テーマ切替
-js/quiz.js                出題・採点・記録
+js/quiz.js                出題・採点
+js/sync.js                学習記録の保存先（ブラウザ / クラウド）の切り替えと送信
+js/records.js             学習記録のページ
+records.html              学習記録
+aws/template.yaml         AWS の構成（SAM / CloudFormation）
+aws/src/                  Lambda のコード（ログイン、学習記録の API）
+aws/test/                 Lambda のテスト（node --test）
+aws/local/dev-server.mjs  ローカル確認用のサーバー
+aws/scripts/deploy.sh     デプロイ
 data/meta.js              分野、Well-Architected のベストプラクティス、参照ドキュメント、問題の登録関数
 data/set1-a.js 〜 set6-d.js  問題データ（各回 4 ファイル）
 tools/check-questions.js  問題データの検査
