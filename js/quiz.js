@@ -2,7 +2,6 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var LETTERS = "ABCDEFGH";
-  var STORE = "aip-quiz-history";
   var PREFS = "aip-quiz-prefs";
   var TEN = 10;
 
@@ -18,8 +17,8 @@
     for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
     return a;
   }
-  function loadHistory() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } }
-  function saveHistory(h) { try { localStorage.setItem(STORE, JSON.stringify(h)); } catch (e) {} }
+  // 学習記録の読み書きは js/sync.js（ブラウザまたはクラウド）に任せる
+  function loadHistory() { return window.AipStore.history(); }
   // 出題方式と 10 問の選び方は、次に開いたときも同じにする
   function loadPrefs() { try { return JSON.parse(localStorage.getItem(PREFS)) || {}; } catch (e) { return {}; } }
   function savePrefs(p) { try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) {} }
@@ -164,7 +163,7 @@
   // 問題の一覧を受け取って出題を始める（「同じ問題をもう一度」でも使う）
   function begin(list, info) {
     if ($("shuffleQ").checked) list = shuffle(list);
-    state = { list: list, idx: 0, answers: {}, checked: {}, order: {}, info: info };
+    state = { list: list, idx: 0, answers: {}, checked: {}, order: {}, info: info, saved: false };
     var shuffleC = $("shuffleC").checked;
     list.forEach(function (q) {
       var idxs = q.choices.map(function (_, i) { return i; });
@@ -256,11 +255,7 @@
     var q = state.list[state.idx];
     state.checked[q.id] = true;
     var ok = sameSet(state.answers[q.id] || [], q.answer);
-    var h = loadHistory();
-    var r = h[q.id] || { tries: 0, correct: 0 };
-    r.tries += 1; if (ok) r.correct += 1; r.last = ok;
-    h[q.id] = r;
-    saveHistory(h);
+    window.AipStore.record(q.id, ok);
     renderQuestion();
   }
 
@@ -306,8 +301,24 @@
         e.preventDefault(); state.idx = Number(a.getAttribute("data-i")); show("quiz"); renderQuestion();
       });
     });
+    saveSession(correct, byDom);
     $("nextTenBtn").hidden = !hasNextTen();
     show("result");
+  }
+
+  // 演習 1 回分の結果を学習記録に残す（振り返りから戻って結果を開き直しても 1 回だけ）
+  function saveSession(correct, byDom) {
+    if (state.saved) return;
+    state.saved = true;
+    var answered = state.list.filter(function (q) { return state.checked[q.id]; }).length;
+    if (!answered) return;
+    var domains = {};
+    Object.keys(byDom).forEach(function (d) { domains[d] = [byDom[d].ok, byDom[d].n]; });
+    window.AipStore.addSession({
+      set: state.list[0].set, mode: state.info.mode,
+      label: state.info.label || (state.info.mode === "all" ? "選んだ範囲をすべて" : ""),
+      total: state.list.length, correct: correct, domains: domains,
+    });
   }
 
   // 10 問演習の続き：範囲を選んでいたときは次の範囲、おまかせのときは新しい 10 問
@@ -325,10 +336,22 @@
     start(false);
   }
 
+  function renderStoreNote() {
+    var s = window.AipStore.state();
+    $("storeNote").textContent = s.mode === "cloud" ? "記録はクラウドに保存されます（ログイン中）。" +
+      (s.pending ? "未送信：" + s.pending + " 件。" : "") + (s.error ? " " + s.error : "")
+      : s.mode === "expired" ? s.error
+      : "記録はこのブラウザにのみ保存されます。" + (s.api ? "ログインすると、どの端末からでも記録を見られます。" : "") + (s.error ? " " + s.error : "");
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     var prefs = loadPrefs();
     if (prefs.mode === "ten") document.querySelector("input[name=mode][value=ten]").checked = true;
     renderHome();
+    renderStoreNote();
+    window.AipStore.onChange(renderStoreNote);
+    // クラウドの記録を読み込んだら、表示を描き直す（出題中は描き直さない）
+    window.AipStore.ready.then(function () { if (!$("home").hidden) renderHome(); });
     $("startBtn").addEventListener("click", function () { start(false); });
     $("wrongBtn").addEventListener("click", function () { start(true); });
     $("checkBtn").addEventListener("click", check);
@@ -347,7 +370,9 @@
       r.addEventListener("change", function () { renderBlocks(); savePrefs({ mode: selectedMode(), block: $("block").value }); });
     });
     $("resetBtn").addEventListener("click", function () {
-      if (confirm("学習の記録を消去しますか？")) { try { localStorage.removeItem(STORE); } catch (e) {} renderHome(); }
+      var cloud = window.AipStore.state().mode === "cloud";
+      if (!confirm(cloud ? "クラウドに保存した学習の記録をすべて消去しますか？（元に戻せません）" : "このブラウザの学習の記録を消去しますか？")) return;
+      window.AipStore.reset().then(renderHome, function () { alert("記録を消去できませんでした。時間をおいてもう一度試してください。"); });
     });
   });
 })();
