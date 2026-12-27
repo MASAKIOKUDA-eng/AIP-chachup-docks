@@ -8,6 +8,7 @@
   <title>AIP-C01 問題集</title>
   <link rel="stylesheet" href="css/style.css">
   <script src="js/common.js"></script>
+  <script src="js/sync.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -16,6 +17,7 @@
       <a href="index.html">ホーム</a>
       <a href="quiz.html" class="active">問題集</a>
       <a href="guide.html">アーキテクチャガイド</a>
+      <a href="records.html">学習記録</a>
     </nav>
     <span class="spacer"></span>
     <button id="themeBtn" class="icon-btn" type="button">明るさを切り替える</button>
@@ -55,7 +57,8 @@
       <div class="card">
         <h2>学習の記録</h2>
         <div id="historyTable" class="table-scroll"></div>
-        <p class="small muted">記録はこのブラウザにのみ保存されます。</p>
+        <p id="storeNote" class="small muted">記録はこのブラウザにのみ保存されます。</p>
+        <p class="small"><a href="records.html">学習記録の詳細（日別・演習の履歴）</a></p>
         <button id="resetBtn" class="btn" type="button">記録を消去</button>
       </div>
     </section>

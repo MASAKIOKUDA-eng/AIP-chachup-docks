@@ -135,3 +135,8 @@ th { border-bottom: 1px solid var(--rule-strong); font-weight: 700; white-space:
 /* 10 問ずつの演習の範囲の選択 */
 select { font: inherit; font-size: .93rem; color: var(--text); background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 2px; padding: 4px 6px; max-width: 100%; }
 #tenOpts label { display: block; margin-bottom: 4px; }
+
+/* 学習記録 */
+.account { font-size: .85rem; }
+.daybar { width: 40%; min-width: 80px; vertical-align: middle; }
+.daybar > div { height: 8px; background: var(--rule-strong); }
