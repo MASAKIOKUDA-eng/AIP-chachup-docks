@@ -1,0 +1,22 @@
+{
+  "name": "aip-study-infra",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "学習記録を保存するサーバーレス構成（AWS CDK の定義を cdkd でデプロイする）",
+  "license": "Apache-2.0",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "synth": "cdkd synth",
+    "diff": "cdkd diff"
+  },
+  "devDependencies": {
+    "@cdkd/cli": "0.388.0",
+    "aws-cdk-lib": "2.277.0",
+    "constructs": "10.8.1"
+  },
+  "overrides": {
+    "readdir-glob": { "minimatch": "11.0.25" }
+  }
+}

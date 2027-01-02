@@ -123,21 +123,53 @@ node tools/check-questions.js
 - **ログイン画面。** 既定では管理者だけが利用者を作れます（`AllowSelfSignUp=false`）。パスワードは 12 文字以上で英大小文字・数字・記号が必須、MFA（認証アプリ）を任意で設定できます。
 - **依存を増やさない。** Lambda は Node.js ランタイムに同梱の AWS SDK だけを使い、npm パッケージは使いません。画面も外部の CDN やインラインスクリプトを使いません。
 
-### デプロイ
+### デプロイ（cdkd）
 
-前提：AWS CLI v2、AWS SAM CLI、デプロイ用の一時的な認証情報（IAM Identity Center の `aws sso login` など。アクセスキーをファイルに書かない）。
+AWS の構成は AWS CDK（`aws/cdk/`）で定義し、[cdkd](https://github.com/go-to-k/cdkd) でデプロイします。cdkd は CloudFormation を通さずに AWS の API を直接呼ぶツールです。**開発・検証向けで、本番利用は推奨されていません**。ここでは個人の学習用サイトとして使います。定義は標準の CDK なので、`cdk deploy` に切り替えることもできます。
+
+前提：Node.js 22.12 以降、AWS CLI v2、デプロイ用の一時的な認証情報（IAM Identity Center の `aws sso login` など。アクセスキーをファイルに書かない）。
+
+1. 初回だけ、依存を入れて、cdkd の状態を置く S3 バケットなどを作ります（アカウントとリージョンごとに 1 回）。
+
+   ```bash
+   cd aws/cdk
+   npm ci
+   npx --no-install cdkd bootstrap --region ap-northeast-1
+   cd ../..
+   ```
+
+2. 作られるものを確認します（AWS は変更しません）。
+
+   ```bash
+   aws/scripts/deploy-cdkd.sh <Cognito ドメインの接頭辞（例: aip-study-7f3k）> ap-northeast-1 --dry-run
+   ```
+
+3. デプロイします。既存のリソースを変えるときは、内容を表示して確認を求めます。続けてサイトのファイル（`index.html` などと `css/`・`js/`・`data/`）だけを S3 に送り、CloudFront のキャッシュを消します。
+
+   ```bash
+   aws/scripts/deploy-cdkd.sh <同じ接頭辞> ap-northeast-1
+   ```
+
+4. 最後に表示されるコマンドで利用者を作ります（仮のパスワードがメールで届きます）。
+5. 表示された `https://xxxx.cloudfront.net/` を開き、「ログイン」を押します。CloudFront の配信が始まるまで数分かかることがあります。
+
+2 回目以降も、接頭辞とリージョンは同じ値を指定してください。接頭辞を変えるとログイン画面のドメインが作り直されます。
+
+設定は、スクリプトの最後に `-c` で渡します：`-c allowSelfSignUp=true`（自分で登録できるようにする。既定 `false`）、`-c sessionHours=12`（ログインの有効時間）、`-c logRetentionDays=30`（ログの保存日数）。こちらも毎回同じ値を渡します。
+
+cdkd はスタックの状態を S3 バケット（`cdkd-state-<アカウント ID>`）に保存します。消すと、作ったリソースを cdkd で管理できなくなります。
+
+**削除：** `aws/cdk` で次を実行します。学習記録の表（`RecordsTable`）、ユーザープール、サイトの S3 バケットは、誤って消えないように残ります。不要なら削除保護を外してから手動で消してください。
 
 ```bash
-aws/scripts/deploy.sh aip-study <Cognito ドメインの接頭辞（例: aip-study-7f3k）> ap-northeast-1
+npx --no-install cdkd destroy aip-study -c cognitoDomainPrefix=<同じ接頭辞>
 ```
 
-1. SAM でスタックを作成・更新し、サイトのファイル（`index.html` などと `css/`・`js/`・`data/`）だけを S3 に送って CloudFront のキャッシュを消します。
-2. 最後に表示されるコマンドで利用者を作ります（仮のパスワードがメールで届きます）。
-3. 表示された `https://xxxx.cloudfront.net/` を開き、「ログイン」を押します。
+**依存の更新：** 版は `package.json` と `package-lock.json` で固定しています。上げるときは公開から 7 日以上たった版を選び、`npm install --before=<7 日前の日付>` で入れます。
 
-パラメータ：`AllowSelfSignUp`（自分で登録できるようにするか。既定 `false`）、`SessionHours`（ログインの有効時間。既定 12）、`LogRetentionDays`（ログの保存日数。既定 30）。
+#### SAM で作る場合
 
-スタックを消しても、学習記録の表（`RecordsTable`）とユーザープールは削除保護のため残ります。不要なら削除保護を外してから手動で消してください。
+以前の SAM 版（`aws/template.yaml` と `aws/scripts/deploy.sh`）も残しています。リソース名が重なるので、**同じアカウントとリージョンで cdkd 版と両方はデプロイしないでください**。
 
 ### 費用の目安
 
@@ -146,7 +178,11 @@ aws/scripts/deploy.sh aip-study <Cognito ドメインの接頭辞（例: aip-stu
 ### ローカルでの確認とテスト
 
 ```bash
-node --test aws/test/
+node --test aws/test/*.test.mjs
+```
+
+```bash
+cd aws/cdk && npm ci && npm test   # AWS の構成（AWS には接続しない）
 ```
 
 ```bash
@@ -169,11 +205,13 @@ js/quiz.js                出題・採点
 js/sync.js                学習記録の保存先（ブラウザ / クラウド）の切り替えと送信
 js/records.js             学習記録のページ
 records.html              学習記録
-aws/template.yaml         AWS の構成（SAM / CloudFormation）
+aws/cdk/                  AWS の構成（CDK の定義。cdkd でデプロイ）とテスト
+aws/template.yaml         AWS の構成（以前の SAM 版）
 aws/src/                  Lambda のコード（ログイン、学習記録の API）
 aws/test/                 Lambda のテスト（node --test）
 aws/local/dev-server.mjs  ローカル確認用のサーバー
-aws/scripts/deploy.sh     デプロイ
+aws/scripts/deploy-cdkd.sh  デプロイ（cdkd）
+aws/scripts/deploy.sh     デプロイ（以前の SAM 版）
 data/meta.js              分野、Well-Architected のベストプラクティス、参照ドキュメント、問題の登録関数
 data/set1-a.js 〜 set6-d.js  問題データ（各回 4 ファイル）
 tools/check-questions.js  問題データの検査
